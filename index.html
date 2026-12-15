@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>學校環境噪音測試 - 小五科學科互動紀錄表</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入日系可愛圓體字型 (Zen Maru Gothic & Noto Sans TC) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- 引入 html2canvas 與 jsPDF 以支援一鍵生成 PDF 列印檔 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        /* 日系可愛手帳基礎樣式 */
+        body {
+            font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+            background-color: #FDF8F2;
+            background-image: radial-gradient(#E6D7C8 1.5px, transparent 1.5px);
+            background-size: 22px 22px;
+            color: #4A3B40;
+        }
+
+        /* 隱藏數字輸入框預設上下箭咀，令手寫填空感更強 */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        /* 手帳紙膠帶效果 */
+        .washi-tape {
+            background: repeating-linear-gradient(
+                -45deg,
+                rgba(255, 183, 197, 0.75),
+                rgba(255, 183, 197, 0.75) 10px,
+                rgba(255, 218, 224, 0.85) 10px,
+                rgba(255, 218, 224, 0.85) 20px
+            );
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
+        }
+
+        .washi-tape-mint {
+            background: repeating-linear-gradient(
+                45deg,
+                rgba(168, 230, 207, 0.75),
+                rgba(168, 230, 207, 0.75) 10px,
+                rgba(210, 245, 232, 0.85) 10px,
+                rgba(210, 245, 232, 0.85) 20px
+            );
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
+        }
+
+        /* 平面圖區域平滑變色過渡 */
+        .room-zone {
+            transition: background-color 0.35s ease, border-color 0.35s ease, transform 0.2s ease;
+        }
+        .room-zone:hover {
+            transform: translateY(-2px);
+        }
+
+        /* 可愛手寫底線輸入框 */
+        .cute-underline-input {
+            border: none;
+            border-bottom: 2.5px dashed #A38F85;
+            background: transparent;
+            outline: none;
+            transition: border-color 0.2s, background-color 0.2s;
+        }
+        .cute-underline-input:focus {
+            border-bottom-style: solid;
+            border-bottom-color: #FF758F;
+            background-color: rgba(255, 255, 255, 0.65);
+        }
+
+        /* 平面圖分貝輸入框 */
+        .map-db-input {
+            border: none;
+            border-bottom: 3px solid #6D5D55;
+            background: rgba(255, 255, 255, 0.72);
+            border-radius: 0.75rem 0.75rem 0 0;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+        .map-db-input:focus {
+            background: rgba(255, 255, 255, 0.95);
+            border-bottom-color: #FF5C8A;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+        }
+
+        /* 雙線分隔欄（對應手繪圖中操場與籃球機之間的斜線分隔帶） */
+        .double-divider {
+            background: repeating-linear-gradient(
+                -45deg,
+                #8D7B68,
+                #8D7B68 3px,
+                #F5EFE6 3px,
+                #F5EFE6 7px
+            );
+        }
+
+        /* 瀏覽器原生列印樣式優化 */
+        @media print {
+            body {
+                background: #FFFFFF !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #printable-sheet {
+                box-shadow: none !important;
+                border: 2px solid #8D7B68 !important;
+                margin: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen py-5 px-3 sm:px-6 lg:px-8 flex flex-col items-center">
+
+    <!-- 頂部訊息提示框 (取代 alert) -->
+    <div id="toast-box" class="no-print fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-4">
+        <div class="bg-[#4A3B40] text-white px-5 py-3 rounded-full shadow-lg flex items-center gap-2.5 text-sm sm:text-base font-bold border-2 border-[#FFD166]">
+            <span id="toast-icon">✨</span>
+            <span id="toast-message">提示訊息</span>
+        </div>
+    </div>
+
+    <!-- 主工作紙容器 (支援一鍵輸出完整單頁橫向 A4 PDF) -->
+    <main id="printable-sheet" class="relative w-full max-w-6xl bg-[#FFFDF9] rounded-[2rem] border-4 border-[#8D7B68] shadow-[0_10px_0_#D8C8B8] p-4 sm:p-7 md:p-8 transition-all">
+
+        <!-- 裝飾紙膠帶 -->
+        <div class="washi-tape w-28 h-6 rounded-sm absolute -top-3 left-8 sm:left-14 -rotate-3 pointer-events-none"></div>
+        <div class="washi-tape-mint w-28 h-6 rounded-sm absolute -top-3 right-8 sm:right-14 rotate-2 pointer-events-none"></div>
+
+        <!-- 頂部標題與學生資料欄 -->
+        <header class="mb-6">
+            <!-- 主標題列 -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pb-4 border-b-2 border-dashed border-[#E2D4C8]">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#FFE5EC] border-2 border-[#FFB3C1] flex items-center justify-center text-2xl sm:text-3xl shadow-sm">
+                        🔊
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="pdf-badge inline-flex items-center justify-center bg-[#A8E6CF] text-[#2D5A4C] text-xs font-bold px-2.5 py-1 rounded-full">小五科學科</span>
+                            <span class="text-xs sm:text-sm font-bold text-[#9C848B]">聲音與噪音探究活動</span>
+                        </div>
+                        <h1 class="text-2xl sm:text-3xl md:text-4xl font-black tracking-wide text-[#4A3B40] mt-0.5">
+                            學校環境噪音測試
+                        </h1>
+                    </div>
+                </div>
+
+                <!-- 完成認證印章 (置於標題列正中間空白處，完全不遮蓋任何文字) -->
+                <div id="completed-stamp" class="hidden pointer-events-none transform -rotate-3 transition-all my-1 sm:my-0">
+                    <div class="pdf-stamp border-4 border-[#FF5C8A] text-[#FF5C8A] bg-white rounded-full px-5 py-1.5 font-black text-sm sm:text-lg shadow-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                        <span>💮</span>
+                        <span>科學小偵探認證！</span>
+                    </div>
+                </div>
+
+                <!-- 可愛小提示徽章 -->
+                <div class="bg-[#FFF4D2] border-2 border-[#FFD166] rounded-2xl px-4 py-2 text-xs sm:text-sm font-bold text-[#6E5422] flex items-center gap-2">
+                    <span>🎧</span>
+                    <span>量度單位：分貝 (dB)</span>
+                </div>
+            </div>
+
+            <!-- 班別、小組學生姓名、測試時間 (小息 / 上課期間) -->
+            <div class="mt-4 bg-[#FAF4EE] rounded-2xl border-2 border-[#E6D8CC] p-3.5 sm:p-4 grid grid-cols-1 md:grid-cols-12 gap-3.5 items-center">
+                <!-- 班別 -->
+                <div class="md:col-span-3 flex items-center gap-2">
+                    <label for="input-class" class="font-bold text-[#5C494E] whitespace-nowrap flex items-center gap-1 text-sm sm:text-base">
+                        <span>🏫</span> 班別：
+                    </label>
+                    <input id="input-class" type="text" placeholder="例：5A" maxlength="10"
+                        class="cute-underline-input w-full px-2 py-1 text-center font-bold text-base sm:text-lg text-[#4A3B40] rounded-lg">
+                </div>
+
+                <!-- 小組學生姓名 -->
+                <div class="md:col-span-5 flex items-center gap-2">
+                    <label for="input-students" class="font-bold text-[#5C494E] whitespace-nowrap flex items-center gap-1 text-sm sm:text-base">
+                        <span>👧👦</span> 小組學生姓名：
+                    </label>
+                    <input id="input-students" type="text" placeholder="請輸入組員姓名（如：陳大文、李小明）"
+                        class="cute-underline-input w-full px-2 py-1 font-bold text-sm sm:text-base text-[#4A3B40] rounded-lg">
+                </div>
+
+                <!-- 測試時間 (小息 / 上課期間) -->
+                <div class="md:col-span-4 flex flex-wrap sm:flex-nowrap items-center justify-start md:justify-end gap-2">
+                    <span class="font-bold text-[#5C494E] whitespace-nowrap flex items-center gap-1 text-sm sm:text-base">
+                        <span>⏰</span> 測試時間：
+                    </span>
+                    <div class="flex items-center gap-2 bg-white p-1 rounded-xl border border-[#E2D4C8]">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="testTime" value="小息" class="peer sr-only" checked>
+                            <span class="inline-flex items-center justify-center px-3 py-1 rounded-lg text-xs sm:text-sm font-bold text-[#7A686D] border border-transparent peer-checked:bg-[#FFD166] peer-checked:text-[#4A3B40] peer-checked:border-[#E09F3E] transition-all">
+                                🔔 小息
+                            </span>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="testTime" value="上課期間" class="peer sr-only">
+                            <span class="inline-flex items-center justify-center px-3 py-1 rounded-lg text-xs sm:text-sm font-bold text-[#7A686D] border border-transparent peer-checked:bg-[#A2D2FF] peer-checked:text-[#2B3A4A] peer-checked:border-[#4EA8DE] transition-all">
+                                📖 上課期間
+                            </span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 主體內容區：完全對應手繪平面圖佈局 (左側四色指標 + 右側平面圖) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+
+            <!-- 左側欄：可接受聲浪四色指標設定 (對應草圖左欄) -->
+            <div class="lg:col-span-4 bg-[#F9F4EF] rounded-3xl border-3 border-2 border-[#D5C4B5] p-4 sm:p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-lg sm:text-xl font-black text-[#4A3B40] flex items-center gap-1.5">
+                            <span>🎚️</span> 聲浪接受指標
+                        </h2>
+                        <button type="button" onclick="resetDefaultRanges()" class="no-print text-xs font-bold text-[#8D7B68] hover:text-[#FF5C8A] underline cursor-pointer">
+                            重設預設值
+                        </button>
+                    </div>
+                    <p class="text-xs text-[#7D6B70] mb-3.5 leading-relaxed">
+                        請鍵入各等級的分貝 (dB) 範圍，右邊平面圖會按數值自動變色！
+                    </p>
+
+                    <!-- 四級顏色指標卡片 -->
+                    <div class="space-y-3">
+                        <!-- 1. 最理想 — 綠色 -->
+                        <div class="bg-[#E8F8F0] border-2 border-[#4CC38A] rounded-2xl p-3 shadow-sm">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <span class="font-black text-[#1E6B47] flex items-center gap-1.5 text-sm sm:text-base">
+                                    <span class="w-4 h-4 rounded-full bg-[#38B078] inline-block border border-white shadow-xs"></span>
+                                    最理想
+                                </span>
+                                <span class="pdf-badge inline-flex items-center justify-center text-xs font-bold px-2 py-0.5 rounded-full bg-[#38B078] text-white">綠色</span>
+                            </div>
+                            <div class="flex items-center justify-center gap-1.5 text-sm font-bold text-[#1E6B47]">
+                                <span>(</span>
+                                <input id="min-ideal" type="number" value="0" min="0" max="200" oninput="updateAllRoomColors()"
+                                    class="w-14 text-center bg-white border-2 border-[#7ED6AC] rounded-lg py-1 font-black text-[#1E6B47] focus:outline-none focus:border-[#25855A]">
+                                <span>至</span>
+                                <input id="max-ideal" type="number" value="55" min="0" max="200" oninput="updateAllRoomColors()"
+                                    class="w-14 text-center bg-white border-2 border-[#7ED6AC] rounded-lg py-1 font-black text-[#1E6B47] focus:outline-none focus:border-[#25855A]">
+                                <span>分貝 )</span>
+                            </div>
+                        </div>
+
+                        <!-- 2. 可以接受 — 黃色 -->
+                        <div class="bg-[#FFFBEB] border-2 border-[#F5B731] rounded-2xl p-3 shadow-sm">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <span class="font-black text-[#7C5308] flex items-center gap-1.5 text-sm sm:text-base">
+                                    <span class="w-4 h-4 rounded-full bg-[#F5B731] inline-block border border-white shadow-xs"></span>
+                                    可以接受
+                                </span>
+                                <span class="pdf-badge inline-flex items-center justify-center text-xs font-bold px-2 py-0.5 rounded-full bg-[#F5B731] text-white">黃色</span>
+                            </div>
+                            <div class="flex items-center justify-center gap-1.5 text-sm font-bold text-[#7C5308]">
+                                <span>(</span>
+                                <input id="min-acceptable" type="number" value="56" min="0" max="200" oninput="updateAllRoomColors()"
+                                    class="w-14 text-center bg-white border-2 border-[#F8D070] rounded-lg py-1 font-black text-[#7C5308] focus:outline-none focus:border-[#D99B16]">
+                                <span>至</span>
+                                <input id="max-acceptable" type="number" value="65" min="0" max="200" oninput="updateAllRoomColors()"
+                                    class="w-14 text-center bg-white border-2 border-[#F8D070] rounded-lg py-1 font-black text-[#7C5308] focus:outline-none focus:border-[#D99B16]">
+                                <span>分貝 )</span>
+                            </div>
+                        </div>
+
+                        <!-- 3. 有點嘈 — 橙色 -->
+                        <div class="bg-[#FFF3E6] border-2 border-[#F48438] rounded-2xl p-3 shadow-sm">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <span class="font-black text-[#8A3B08] flex items-center gap-1.5 text-sm sm:text-base">
+                                    <span class="w-4 h-4 rounded-full bg-[#F48438] inline-block border border-white shadow-xs"></span>
+                                    有點嘈
+                                </span>
+                                <span class="pdf-badge inline-flex items-center justify-center text-xs font-bold px-2 py-0.5 rounded-full bg-[#F48438] text-white">橙色</span>
+                            </div>
+                            <div class="flex items-center justify-center gap-1.5 text-sm font-bold text-[#8A3B08]">
+                                <span>(</span>
+                                <input id="min-noisy" type="number" value="66" min="0" max="200" oninput="updateAllRoomColors()"
+                                    class="w-14 text-center bg-white border-2 border-[#F9B482] rounded-lg py-1 font-black text-[#8A3B08] focus:outline-none focus:border-[#D96518]">
+                                <span>至</span>
+                                <input id="max-noisy" type="number" value="75" min="0" max="200" oninput="updateAllRoomColors()"
+                                    class="w-14 text-center bg-white border-2 border-[#F9B482] rounded-lg py-1 font-black text-[#8A3B08] focus:outline-none focus:border-[#D96518]">
+                                <span>分貝 )</span>
+                            </div>
+                        </div>
+
+                        <!-- 4. 太嘈 — 紅色 -->
+                        <div class="bg-[#FEECEC] border-2 border-[#EF5350] rounded-2xl p-3 shadow-sm">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <span class="font-black text-[#8C1D1B] flex items-center gap-1.5 text-sm sm:text-base">
+                                    <span class="w-4 h-4 rounded-full bg-[#EF5350] inline-block border border-white shadow-xs"></span>
+                                    太嘈
+                                </span>
+                                <span class="pdf-badge inline-flex items-center justify-center text-xs font-bold px-2 py-0.5 rounded-full bg-[#EF5350] text-white">紅色</span>
+                            </div>
+                            <div class="flex items-center justify-center gap-1.5 text-sm font-bold text-[#8C1D1B]">
+                                <span>(</span>
+                                <input id="min-toonoisy" type="number" value="76" min="0" max="200" oninput="updateAllRoomColors()"
+                                    class="w-14 text-center bg-white border-2 border-[#F79A98] rounded-lg py-1 font-black text-[#8C1D1B] focus:outline-none focus:border-[#D32F2F]">
+                                <span>至</span>
+                                <input id="max-toonoisy" type="number" value="140" min="0" max="200" oninput="updateAllRoomColors()"
+                                    class="w-14 text-center bg-white border-2 border-[#F79A98] rounded-lg py-1 font-black text-[#8C1D1B] focus:outline-none focus:border-[#D32F2F]">
+                                <span>分貝 )</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 科學小知識便條貼 -->
+                <div class="mt-4 bg-[#FFF9DB] border border-[#F3D97E] rounded-xl p-2.5 text-xs text-[#6E5B24] flex items-start gap-2">
+                    <span class="text-base leading-none">💡</span>
+                    <span>小貼士：長期處於超過 85 分貝的環境會損害聽覺喔！</span>
+                </div>
+            </div>
+
+            <!-- 右側欄：學校平面圖互動區 (精準還原草圖結構：左禮堂、中上操場、中下籃球機、右下圖書館) -->
+            <div class="lg:col-span-8 bg-[#EFECE8] rounded-3xl border-3 border-2 border-[#8D7B68] p-4 sm:p-6 flex flex-col justify-between relative">
+                <!-- 平面圖頂部標籤 -->
+                <div class="flex items-center justify-between mb-3">
+                    <span class="inline-flex items-center gap-1.5 bg-white/90 border border-[#C9B9A8] px-3 py-1 rounded-full text-xs sm:text-sm font-bold text-[#5C494E]">
+                        <span>🗺️</span> 學校環境平面圖（請在各區輸入實測分貝）
+                    </span>
+                    <span class="text-xs font-bold text-[#8D7B68] hidden sm:inline">🧭 校園實地考察</span>
+                </div>
+
+                <!-- 平面圖建築佈局核心網格 -->
+                <div class="flex-1 grid grid-cols-1 md:grid-cols-12 gap-3.5 min-h-[370px]">
+
+                    <!-- 主建築群 (包含左邊「禮堂」與中間「操場 + 籃球機」) -->
+                    <div class="md:col-span-9 grid grid-cols-1 md:grid-cols-9 gap-2.5">
+
+                        <!-- 1. 禮堂 (左側長方形垂直區塊) -->
+                        <div id="zone-hall" class="room-zone md:col-span-3 rounded-2xl border-4 border-[#8D7B68] bg-white p-4 flex flex-col items-center justify-center text-center shadow-sm relative">
+                            <span id="badge-hall" class="pdf-badge inline-flex items-center justify-center leading-none text-xs font-bold px-3 py-1.5 rounded-full bg-gray-100 text-gray-500 mb-2">
+                                待量度
+                            </span>
+                            <div class="text-3xl sm:text-4xl mb-1">🎭</div>
+                            <h3 class="text-xl sm:text-2xl font-black tracking-wider text-[#4A3B40] mb-3">禮堂</h3>
+                            <div class="flex items-baseline justify-center gap-1">
+                                <input id="db-hall" type="number" step="0.1" min="0" max="200" placeholder="___"
+                                    oninput="updateRoomColor('hall')"
+                                    class="map-db-input w-20 sm:w-24 text-center text-xl sm:text-2xl font-black text-[#4A3B40] py-1">
+                                <span class="text-base sm:text-lg font-black text-[#5C494E]">dB</span>
+                            </div>
+                        </div>
+
+                        <!-- 中間雙層區塊 (上方：操場；中間雙線分隔；下方：籃球機) -->
+                        <div class="md:col-span-6 rounded-2xl border-4 border-[#8D7B68] bg-white overflow-hidden flex flex-col shadow-sm">
+
+                            <!-- 2. 操場 (上方較大區域) -->
+                            <div id="zone-playground" class="room-zone flex-[2.1] p-5 flex flex-col items-center justify-center text-center relative">
+                                <span id="badge-playground" class="pdf-badge inline-flex items-center justify-center leading-none text-xs font-bold px-3 py-1.5 rounded-full bg-gray-100 text-gray-500 mb-2">
+                                    待量度
+                                </span>
+                                <div class="text-4xl sm:text-5xl mb-1">🏃‍♂️</div>
+                                <h3 class="text-2xl sm:text-3xl font-black tracking-widest text-[#4A3B40] mb-3">操場</h3>
+                                <div class="flex items-baseline justify-center gap-1.5">
+                                    <input id="db-playground" type="number" step="0.1" min="0" max="200" placeholder="___"
+                                        oninput="updateRoomColor('playground')"
+                                        class="map-db-input w-24 sm:w-28 text-center text-2xl sm:text-3xl font-black text-[#4A3B40] py-1">
+                                    <span class="text-lg sm:text-xl font-black text-[#5C494E]">dB</span>
+                                </div>
+                            </div>
+
+                            <!-- 雙線分隔帶 (還原手繪圖中操場與籃球機之間的斜線牆/圍欄) -->
+                            <div class="double-divider h-3.5 border-y-2 border-[#8D7B68] w-full"></div>
+
+                            <!-- 3. 籃球機 (機動遊戲 - 下方長條區域) -->
+                            <div id="zone-basketball" class="room-zone flex-[1.25] p-3.5 sm:p-4 flex flex-col items-center justify-center text-center relative">
+                                <div class="flex items-center justify-center gap-2.5 mb-2 flex-wrap">
+                                    <!-- 日系可愛手繪投籃機台 SVG 插圖 -->
+                                    <svg class="w-9 h-9 sm:w-10 sm:h-10 shrink-0" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                        <!-- 機身底座 -->
+                                        <rect x="14" y="34" width="36" height="24" rx="5" fill="#FF8FA3" stroke="#5C494E" stroke-width="3"/>
+                                        <!-- 投球斜坡網 -->
+                                        <path d="M16 34L22 18H42L48 34H16Z" fill="#FFF3B0" stroke="#5C494E" stroke-width="3" stroke-linejoin="round"/>
+                                        <!-- 頂部計分牌 -->
+                                        <rect x="20" y="6" width="24" height="12" rx="3" fill="#4A3B40" stroke="#5C494E" stroke-width="2.5"/>
+                                        <rect x="24" y="9" width="16" height="6" rx="1.5" fill="#FFD166"/>
+                                        <!-- 籃框與小籃球 -->
+                                        <ellipse cx="32" cy="23" rx="6" ry="2.5" stroke="#E05A47" stroke-width="2.5"/>
+                                        <circle cx="38" cy="28" r="4" fill="#F48438" stroke="#5C494E" stroke-width="2"/>
+                                        <!-- 投幣口與出球口 -->
+                                        <rect x="23" y="42" width="18" height="10" rx="2.5" fill="#FFFDF9" stroke="#5C494E" stroke-width="2.5"/>
+                                        <circle cx="32" cy="47" r="2.5" fill="#F48438"/>
+                                    </svg>
+
+                                    <div class="text-left">
+                                        <div class="flex items-center gap-1.5">
+                                            <h3 class="text-xl sm:text-2xl font-black tracking-wider text-[#4A3B40]">籃球機</h3>
+                                            <span class="pdf-badge inline-flex items-center justify-center leading-none text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FFF0F3] text-[#D64560] border border-[#FFB3C1]">
+                                                機動遊戲
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <span id="badge-basketball" class="pdf-badge inline-flex items-center justify-center leading-none text-xs font-bold px-3 py-1.5 rounded-full bg-gray-100 text-gray-500">
+                                        待量度
+                                    </span>
+                                </div>
+
+                                <div class="flex items-baseline justify-center gap-1.5">
+                                    <input id="db-basketball" type="number" step="0.1" min="0" max="200" placeholder="___"
+                                        oninput="updateRoomColor('basketball')"
+                                        class="map-db-input w-20 sm:w-24 text-center text-xl sm:text-2xl font-black text-[#4A3B40] py-0.5">
+                                    <span class="text-base sm:text-lg font-black text-[#5C494E]">dB</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. 圖書館 (右下側獨立方塊，還原草圖右側向下突出的方格) -->
+                    <div class="md:col-span-3 flex flex-col justify-end">
+                        <!-- 上方留白指示 -->
+                        <div class="hidden md:flex flex-1 flex-col items-center justify-center text-[#A89B8E] text-xs font-bold pb-2 select-none">
+                            <div class="w-16 h-16 rounded-full border-2 border-dashed border-[#C7B9AA] flex items-center justify-center mb-1">
+                                🧭 平面圖
+                            </div>
+                            <span>輸入數值自動變色</span>
+                        </div>
+
+                        <div id="zone-library" class="room-zone h-auto md:h-[58%] rounded-2xl border-4 border-[#8D7B68] bg-white p-4 flex flex-col items-center justify-center text-center shadow-sm relative">
+                            <span id="badge-library" class="pdf-badge inline-flex items-center justify-center leading-none text-xs font-bold px-3 py-1.5 rounded-full bg-gray-100 text-gray-500 mb-2">
+                                待量度
+                            </span>
+                            <div class="text-3xl sm:text-4xl mb-1">📚</div>
+                            <h3 class="text-xl sm:text-2xl font-black tracking-wider text-[#4A3B40] mb-3">圖書館</h3>
+                            <div class="flex items-baseline justify-center gap-1">
+                                <input id="db-library" type="number" step="0.1" min="0" max="200" placeholder="___"
+                                    oninput="updateRoomColor('library')"
+                                    class="map-db-input w-20 text-center text-xl sm:text-2xl font-black text-[#4A3B40] py-1">
+                                <span class="text-base font-black text-[#5C494E]">dB</span>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 探究結果自動小總結區 (按「完成」後顯示，並會一併印入單頁 A4 PDF) -->
+        <section id="summary-box" class="hidden mt-5 bg-[#F2FBF7] border-2 border-[#7ED6AC] rounded-2xl p-4 sm:p-5">
+            <h3 class="text-base sm:text-lg font-black text-[#1E6B47] flex items-center gap-2 mb-1.5">
+                <span>📝</span> 科學探究紀錄小總結
+            </h3>
+            <p id="summary-text" class="text-sm sm:text-base text-[#2D4A3E] leading-relaxed font-medium"></p>
+        </section>
+
+        <!-- 底部操作按鈕區 (列印時自動隱藏) -->
+        <footer class="no-print mt-6 pt-4 border-t-2 border-dashed border-[#E2D4C8] flex flex-wrap items-center justify-center gap-4">
+
+            <!-- 完成按鈕 -->
+            <button id="btn-complete" type="button" onclick="completeRecord()"
+                class="cursor-pointer inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl font-black text-base sm:text-lg text-white bg-gradient-to-b from-[#52D196] to-[#38B078] border-b-4 border-[#25855A] hover:brightness-105 active:translate-y-0.5 active:border-b-2 shadow-md transition-all">
+                <span class="text-xl">✅</span>
+                <span>完成</span>
+            </button>
+
+            <!-- 返回修改按鈕 (完成後顯示) -->
+            <button id="btn-edit" type="button" onclick="editRecord()"
+                class="hidden cursor-pointer inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl font-black text-base sm:text-lg text-[#5C494E] bg-[#F3EAE2] border-b-4 border-[#C9B9A8] hover:bg-[#EAE0D5] active:translate-y-0.5 active:border-b-2 shadow-sm transition-all">
+                <span class="text-lg">✏️</span>
+                <span>返回修改</span>
+            </button>
+
+            <!-- 生成PDF列印檔按鈕 (預設需先填妥所有資料並按「完成」才解鎖) -->
+            <button id="btn-pdf" type="button" onclick="generatePDF()"
+                class="cursor-pointer inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl font-black text-base sm:text-lg text-white bg-gradient-to-b from-[#D1C7C9] to-[#B5A9AC] border-b-4 border-[#8E8285] shadow-md transition-all opacity-80">
+                <span id="pdf-btn-icon" class="text-xl">🔒</span>
+                <span>生成PDF列印檔</span>
+            </button>
+
+        </footer>
+
+    </main>
+
+    <script>
+        // 地點對照表 (籃球機)
+        const ROOMS = [
+            { id: 'hall', name: '禮堂' },
+            { id: 'playground', name: '操場' },
+            { id: 'basketball', name: '籃球機' },
+            { id: 'library', name: '圖書館' }
+        ];
+
+        // 紀錄是否已通過完整驗證並按下「完成」
+        let isRecordCompleted = false;
+
+        // 顯示可愛提示訊息 (取代 alert)
+        let toastTimer = null;
+        function showToast(message, icon = '✨') {
+            const toastBox = document.getElementById('toast-box');
+            const toastMsg = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastMsg.textContent = message;
+            toastIcon.textContent = icon;
+
+            toastBox.classList.remove('opacity-0', '-translate-y-4');
+            toastBox.classList.add('opacity-100', 'translate-y-0');
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toastBox.classList.remove('opacity-100', 'translate-y-0');
+                toastBox.classList.add('opacity-0', '-translate-y-4');
+            }, 3500);
+        }
+
+        // 高亮提醒漏填的輸入框
+        function highlightMissingField(el) {
+            if (!el) return;
+            el.classList.add('ring-4', 'ring-[#EF4444]/60', 'bg-[#FFF0F3]');
+            setTimeout(() => {
+                el.classList.remove('ring-4', 'ring-[#EF4444]/60', 'bg-[#FFF0F3]');
+            }, 2500);
+        }
+
+        // 更新 PDF 按鈕外觀狀態（解鎖 / 未解鎖）
+        function setPdfButtonUnlocked(unlocked) {
+            const btnPdf = document.getElementById('btn-pdf');
+            const iconEl = document.getElementById('pdf-btn-icon');
+            if (!btnPdf || !iconEl) return;
+
+            if (unlocked) {
+                btnPdf.className = 'cursor-pointer inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl font-black text-base sm:text-lg text-white bg-gradient-to-b from-[#FF8FA3] to-[#FB6F92] border-b-4 border-[#D64560] hover:brightness-105 active:translate-y-0.5 active:border-b-2 shadow-md transition-all';
+                iconEl.textContent = '🖨️';
+            } else {
+                btnPdf.className = 'cursor-pointer inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl font-black text-base sm:text-lg text-white bg-gradient-to-b from-[#D1C7C9] to-[#B5A9AC] border-b-4 border-[#8E8285] shadow-md transition-all opacity-80';
+                iconEl.textContent = '🔒';
+            }
+        }
+
+        // 取得目前使用者設定的四級分貝範圍
+        function getRanges() {
+            return [
+                {
+                    key: 'ideal',
+                    label: '🌱 最理想',
+                    min: parseFloat(document.getElementById('min-ideal').value),
+                    max: parseFloat(document.getElementById('max-ideal').value),
+                    bgColor: '#B7F0D4',      // 柔和日系薄荷綠
+                    borderColor: '#38B078',
+                    badgeBg: '#25855A',
+                    badgeText: '#FFFFFF'
+                },
+                {
+                    key: 'acceptable',
+                    label: '😊 可以接受',
+                    min: parseFloat(document.getElementById('min-acceptable').value),
+                    max: parseFloat(document.getElementById('max-acceptable').value),
+                    bgColor: '#FFF0A6',      // 柔和日系奶油黃
+                    borderColor: '#E5A520',
+                    badgeBg: '#C4840E',
+                    badgeText: '#FFFFFF'
+                },
+                {
+                    key: 'noisy',
+                    label: '📢 有點嘈',
+                    min: parseFloat(document.getElementById('min-noisy').value),
+                    max: parseFloat(document.getElementById('max-noisy').value),
+                    bgColor: '#FFD1AD',      // 柔和日系蜜柑橙
+                    borderColor: '#E86F24',
+                    badgeBg: '#D9580E',
+                    badgeText: '#FFFFFF'
+                },
+                {
+                    key: 'toonoisy',
+                    label: '🚨 太嘈',
+                    min: parseFloat(document.getElementById('min-toonoisy').value),
+                    max: parseFloat(document.getElementById('max-toonoisy').value),
+                    bgColor: '#FFB8B8',      // 柔和日系草莓紅
+                    borderColor: '#E04340',
+                    badgeBg: '#C92A2A',
+                    badgeText: '#FFFFFF'
+                }
+            ];
+        }
+
+        // 根據分貝數值判斷所屬等級
+        function evaluateDbLevel(dbValue) {
+            if (isNaN(dbValue)) return null;
+            const ranges = getRanges();
+
+            for (const level of ranges) {
+                if (!isNaN(level.min) && !isNaN(level.max)) {
+                    if (dbValue >= level.min && dbValue <= level.max) {
+                        return level;
+                    }
+                }
+            }
+            return null;
+        }
+
+        // 更新單一地點的平面圖顏色與狀態標籤
+        function updateRoomColor(roomId) {
+            const inputEl = document.getElementById(`db-${roomId}`);
+            const zoneEl = document.getElementById(`zone-${roomId}`);
+            const badgeEl = document.getElementById(`badge-${roomId}`);
+
+            const rawVal = inputEl.value.trim();
+
+            if (rawVal === '') {
+                zoneEl.style.backgroundColor = '#FFFFFF';
+                if (roomId === 'hall' || roomId === 'library') {
+                    zoneEl.style.borderColor = '#8D7B68';
+                }
+                badgeEl.textContent = '待量度';
+                badgeEl.style.backgroundColor = '#F3F4F6';
+                badgeEl.style.color = '#6B7280';
+                return;
+            }
+
+            const dbVal = parseFloat(rawVal);
+            const matchedLevel = evaluateDbLevel(dbVal);
+
+            if (matchedLevel) {
+                zoneEl.style.backgroundColor = matchedLevel.bgColor;
+                if (roomId === 'hall' || roomId === 'library') {
+                    zoneEl.style.borderColor = matchedLevel.borderColor;
+                }
+                badgeEl.textContent = matchedLevel.label;
+                badgeEl.style.backgroundColor = matchedLevel.badgeBg;
+                badgeEl.style.color = matchedLevel.badgeText;
+            } else {
+                zoneEl.style.backgroundColor = '#F3EFEA';
+                if (roomId === 'hall' || roomId === 'library') {
+                    zoneEl.style.borderColor = '#8D7B68';
+                }
+                badgeEl.textContent = '❓ 超出設定範圍';
+                badgeEl.style.backgroundColor = '#7A686D';
+                badgeEl.style.color = '#FFFFFF';
+            }
+        }
+
+        // 當左側分貝範圍修改時，同步更新所有地點顏色
+        function updateAllRoomColors() {
+            ROOMS.forEach(room => updateRoomColor(room.id));
+        }
+
+        // 重設左側分貝指標預設值
+        function resetDefaultRanges() {
+            document.getElementById('min-ideal').value = 0;
+            document.getElementById('max-ideal').value = 55;
+            document.getElementById('min-acceptable').value = 56;
+            document.getElementById('max-acceptable').value = 65;
+            document.getElementById('min-noisy').value = 66;
+            document.getElementById('max-noisy').value = 75;
+            document.getElementById('min-toonoisy').value = 76;
+            document.getElementById('max-toonoisy').value = 140;
+            updateAllRoomColors();
+            showToast('已重設為預設分貝範圍！', '🔄');
+        }
+
+        // 點擊「完成」按鈕：嚴格驗證所有資料是否齊全，齊全才解鎖 PDF 列印
+        function completeRecord() {
+            const classInput = document.getElementById('input-class');
+            const studentsInput = document.getElementById('input-students');
+            const className = classInput.value.trim();
+            const students = studentsInput.value.trim();
+            const timeRadio = document.querySelector('input[name="testTime"]:checked');
+            const testTime = timeRadio ? timeRadio.value : '小息';
+
+            const missingItems = [];
+
+            // 1. 檢查班別
+            if (!className) {
+                missingItems.push('班別');
+                highlightMissingField(classInput);
+            }
+
+            // 2. 檢查小組學生姓名
+            if (!students) {
+                missingItems.push('小組學生姓名');
+                highlightMissingField(studentsInput);
+            }
+
+            // 3. 檢查左側分貝指標範圍是否齊全
+            const rangeIds = [
+                'min-ideal', 'max-ideal',
+                'min-acceptable', 'max-acceptable',
+                'min-noisy', 'max-noisy',
+                'min-toonoisy', 'max-toonoisy'
+            ];
+            let hasEmptyRange = false;
+            rangeIds.forEach(id => {
+                const rInput = document.getElementById(id);
+                if (!rInput || rInput.value.trim() === '' || isNaN(parseFloat(rInput.value))) {
+                    hasEmptyRange = true;
+                    highlightMissingField(rInput);
+                }
+            });
+            if (hasEmptyRange) {
+                missingItems.push('分貝指標範圍');
+            }
+
+            // 4. 檢查平面圖所有四個地點的分貝實測數值是否已全部填寫
+            const measurements = [];
+            const missingRooms = [];
+            ROOMS.forEach(room => {
+                const roomInput = document.getElementById(`db-${room.id}`);
+                const rawVal = roomInput.value.trim();
+                if (rawVal === '' || isNaN(parseFloat(rawVal))) {
+                    missingRooms.push(room.name);
+                    highlightMissingField(roomInput);
+                } else {
+                    const val = parseFloat(rawVal);
+                    const matched = evaluateDbLevel(val);
+                    measurements.push({
+                        id: room.id,
+                        name: room.name,
+                        val: val,
+                        label: matched ? matched.label : '未在範圍內'
+                    });
+                }
+            });
+
+            if (missingRooms.length > 0) {
+                missingItems.push(`${missingRooms.join('、')}的分貝數值`);
+            }
+
+            // 若有任何遺漏資料，提示學生補齊，不可完成及列印
+            if (missingItems.length > 0) {
+                isRecordCompleted = false;
+                setPdfButtonUnlocked(false);
+                showToast(`資料未齊全！請先填寫「${missingItems.join('、')}」再按完成喔！`, '⚠️');
+                return;
+            }
+
+            // 通過全部檢查，正式標記完成並解鎖 PDF 列印按鈕
+            isRecordCompleted = true;
+            setPdfButtonUnlocked(true);
+
+            // 顯示完成印章與鎖定輸入框
+            const stampEl = document.getElementById('completed-stamp');
+            if (stampEl) stampEl.classList.remove('hidden');
+
+            document.querySelectorAll('#printable-sheet input[type="text"], #printable-sheet input[type="number"]').forEach(inp => {
+                inp.readOnly = true;
+            });
+
+            // 找出最安靜、最嘈吵的地點及計算平均分貝
+            const sorted = [...measurements].sort((a, b) => a.val - b.val);
+            const quietest = sorted[0];
+            const loudest = sorted[sorted.length - 1];
+            const sumDb = measurements.reduce((acc, item) => acc + item.val, 0);
+            const avgDb = (sumDb / measurements.length).toFixed(1);
+
+            const groupTitle = `${className}班（${students}）`;
+
+            const summaryHTML = `${groupTitle}於<strong>「${testTime}」</strong>進行了學校環境噪音測試，共量度了 ${measurements.length} 個地點，平均聲浪為 <strong>${avgDb} dB</strong>。結果顯示，最安靜的地點是<strong>「${quietest.name}」（${quietest.val} dB，${quietest.label}）</strong>，而聲浪最高的是<strong>「${loudest.name}」（${loudest.val} dB，${loudest.label}）</strong>。`;
+
+            document.getElementById('summary-text').innerHTML = summaryHTML;
+            document.getElementById('summary-box').classList.remove('hidden');
+
+            // 切換按鈕顯示
+            document.getElementById('btn-complete').classList.add('hidden');
+            document.getElementById('btn-edit').classList.remove('hidden');
+
+            showToast('太棒了！資料已齊全並完成認證，現在可以生成PDF列印檔啦！', '🎉');
+        }
+
+        // 點擊「返回修改」按鈕
+        function editRecord() {
+            isRecordCompleted = false;
+            setPdfButtonUnlocked(false);
+
+            const stampEl = document.getElementById('completed-stamp');
+            if (stampEl) stampEl.classList.add('hidden');
+
+            document.querySelectorAll('#printable-sheet input[type="text"], #printable-sheet input[type="number"]').forEach(inp => {
+                inp.readOnly = false;
+            });
+
+            document.getElementById('summary-box').classList.add('hidden');
+            document.getElementById('btn-complete').classList.remove('hidden');
+            document.getElementById('btn-edit').classList.add('hidden');
+
+            showToast('已解鎖紀錄表，修改完成後請記得再按「完成」才可列印！', '🔓');
+        }
+
+        // 生成完整單頁橫向 A4 PDF 列印檔
+        async function generatePDF() {
+            // 若學生未填妥所有資料並按「完成」，攔截並提醒
+            if (!isRecordCompleted) {
+                showToast('請先輸入班別、姓名及所有地點分貝，並按下「完成」後才可列印喔！', '⚠️');
+                completeRecord();
+                return;
+            }
+
+            const sourceSheet = document.getElementById('printable-sheet');
+            const className = document.getElementById('input-class').value.trim();
+            const safeClass = className ? className.replace(/[\\/:*?"<>|]/g, '_') : '小五科學';
+            const fileName = `學校環境噪音測試紀錄_${safeClass}.pdf`;
+
+            showToast('正在生成完整 A4 PDF...', '🖨️');
+
+            // 檢查 html2canvas 與 jsPDF 是否已載入
+            if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
+                window.print();
+                return;
+            }
+
+            // 1. 先將視窗滾動回頂部，避免截圖出現垂直偏移
+            window.scrollTo(0, 0);
+
+            // 2. 建立離屏固定寬度克隆容器 (1120px)，確保桌面版 Grid 佈局完整不換行
+            const wrapper = document.createElement('div');
+            wrapper.style.position = 'fixed';
+            wrapper.style.left = '-10000px';
+            wrapper.style.top = '0';
+            wrapper.style.width = '1120px';
+            wrapper.style.backgroundColor = '#FFFDF9';
+            wrapper.style.padding = '12px';
+            wrapper.style.zIndex = '-9999';
+
+            const clone = sourceSheet.cloneNode(true);
+            clone.style.width = '100%';
+            clone.style.maxWidth = '100%';
+            clone.style.margin = '0';
+            clone.style.boxShadow = 'none';
+
+            // 隱藏克隆節點內的按鈕與不需列印元素
+            clone.querySelectorAll('.no-print').forEach(el => {
+                el.style.display = 'none';
+            });
+
+            // 修正所有膠囊標籤 (badge) 在 html2canvas 下的垂直置中走位問題
+            clone.querySelectorAll('.pdf-badge').forEach(badge => {
+                badge.style.display = 'inline-block';
+                badge.style.lineHeight = '1.2';
+                badge.style.paddingTop = '4px';
+                badge.style.paddingBottom = '6px';
+                badge.style.verticalAlign = 'middle';
+            });
+
+            // 修正中央認證印章在 html2canvas 下的垂直置中對齊
+            clone.querySelectorAll('.pdf-stamp').forEach(stamp => {
+                stamp.style.display = 'inline-block';
+                stamp.style.lineHeight = '1.2';
+                stamp.style.paddingTop = '6px';
+                stamp.style.paddingBottom = '9px';
+                stamp.style.verticalAlign = 'middle';
+            });
+
+            // 3. 將所有文字與數字 <input> 轉換為置中純文字 span，避免 html2canvas 文字下沉走位
+            const origInputs = sourceSheet.querySelectorAll('input[type="text"], input[type="number"]');
+            const cloneInputs = clone.querySelectorAll('input[type="text"], input[type="number"]');
+            origInputs.forEach((origInput, idx) => {
+                const targetInput = cloneInputs[idx];
+                if (!targetInput) return;
+
+                const textDisplay = document.createElement('span');
+                const val = origInput.value.trim();
+                textDisplay.textContent = val !== '' ? val : (origInput.placeholder === '___' ? '____' : '　');
+                
+                textDisplay.className = targetInput.className;
+                textDisplay.style.display = 'inline-block';
+                textDisplay.style.textAlign = origInput.id === 'input-students' ? 'left' : 'center';
+                textDisplay.style.lineHeight = '1.2';
+                textDisplay.style.paddingTop = '2px';
+                textDisplay.style.paddingBottom = '5px';
+                textDisplay.style.verticalAlign = 'baseline';
+                textDisplay.style.whiteSpace = 'nowrap';
+                if (val === '') {
+                    textDisplay.style.color = '#A89B9E';
+                }
+
+                targetInput.parentNode.replaceChild(textDisplay, targetInput);
+            });
+
+            wrapper.appendChild(clone);
+            document.body.appendChild(wrapper);
+
+            try {
+                // 確保所有網頁字型已完全載入後再截圖
+                if (document.fonts && document.fonts.ready) {
+                    await document.fonts.ready;
+                }
+                await new Promise(resolve => setTimeout(resolve, 150));
+
+                const canvas = await html2canvas(clone, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#FFFDF9',
+                    windowWidth: 1200,
+                    scrollX: 0,
+                    scrollY: 0
+                });
+
+                // 4. 建立橫向 A4 PDF (297mm × 210mm) 並按實際寬高比等比縮放至單一頁面內
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({
+                    orientation: 'landscape',
+                    unit: 'mm',
+                    format: 'a4'
+                });
+
+                const pageWidth = pdf.internal.pageSize.getWidth();   // 297 mm
+                const pageHeight = pdf.internal.pageSize.getHeight(); // 210 mm
+                const margin = 8; // 四邊預留 8mm 安全邊距
+                const maxW = pageWidth - margin * 2;
+                const maxH = pageHeight - margin * 2;
+
+                const imgRatio = canvas.width / canvas.height;
+                let renderW = maxW;
+                let renderH = renderW / imgRatio;
+
+                if (renderH > maxH) {
+                    renderH = maxH;
+                    renderW = renderH * imgRatio;
+                }
+
+                const offsetX = (pageWidth - renderW) / 2;
+                const offsetY = (pageHeight - renderH) / 2;
+
+                const imgData = canvas.toDataURL('image/jpeg', 0.96);
+                pdf.addImage(imgData, 'JPEG', offsetX, offsetY, renderW, renderH);
+                pdf.save(fileName);
+
+                showToast('完整 A4 PDF 列印檔已成功下載！', '✨');
+            } catch (err) {
+                console.error('PDF 生成失敗:', err);
+                showToast('改用系統列印模式輸出 PDF...', '🖨️');
+                window.print();
+            } finally {
+                if (wrapper && wrapper.parentNode) {
+                    wrapper.parentNode.removeChild(wrapper);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
